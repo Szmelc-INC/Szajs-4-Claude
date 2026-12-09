@@ -20,17 +20,13 @@ pkgver() {
   printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
-prepare() {
-  cd "$_repo"
-  export GOPATH="$srcdir/gopath"
-  go mod download -modcacherw
-}
-
 build() {
   cd "$_repo"
   export GOPATH="$srcdir/gopath"
   export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
   export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
+  # No `go mod download` step: it also fetches modules only the dependencies'
+  # own tests need. `go build` fetches exactly what ctp needs.
   go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Szajs-4-Claude/internal/cli.Version=$pkgver" -o ctp ./cmd/ctp
   ./ctp completion zsh > _ctp
   ./ctp completion bash > ctp.bash
@@ -40,6 +36,7 @@ build() {
 check() {
   cd "$_repo"
   export GOPATH="$srcdir/gopath"
+  export GOFLAGS="-mod=readonly -modcacherw"
   go test ./...
   python -I statusbar/statusbar.py --self-test
 }
