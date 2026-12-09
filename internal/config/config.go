@@ -15,6 +15,7 @@ type Colors struct {
 	Muted  string `json:"muted"`  // HOLD badge, secondary text
 	Danger string `json:"danger"` // errors
 	Dim    string `json:"dim"`    // timestamps, hints
+	Line   string `json:"line"`   // pane border between the strip and Claude
 }
 
 // TmuxKeys are tmux key names bound by `ctp split` (root table). Empty disables one.
@@ -27,13 +28,14 @@ type TmuxKeys struct {
 
 // Config is the whole file; every field has a default.
 type Config struct {
-	Rows      int      `json:"rows"`      // text rows in the top pane (pane height = rows + 1)
-	Subagents bool     `json:"subagents"` // include subagent narration
-	Final     bool     `json:"final"`     // include final answers
-	Markdown  bool     `json:"markdown"`  // render entries with glamour
-	PollMS    int      `json:"poll_ms"`   // transcript poll interval
-	Claude    string   `json:"claude"`    // command `ctp split` runs below the strip
-	Keys      TmuxKeys `json:"tmux_keys"` // global tmux bindings installed by split
+	Rows      int      `json:"rows"`       // text rows in the top pane (pane height = rows + 1)
+	Subagents bool     `json:"subagents"`  // include subagent narration
+	Final     bool     `json:"final"`      // include final answers
+	Markdown  bool     `json:"markdown"`   // render entries with glamour
+	PollMS    int      `json:"poll_ms"`    // transcript poll interval
+	Claude    string   `json:"claude"`     // command `ctp split` runs below the strip
+	Keys      TmuxKeys `json:"tmux_keys"`  // global tmux bindings installed by split
+	TmuxExtra []string `json:"tmux_extra"` // extra tmux commands for the private tmux ctp starts
 	Colors    Colors   `json:"colors"`
 }
 
@@ -46,7 +48,7 @@ func Default() Config {
 		PollMS:   250,
 		Claude:   "claude",
 		Keys:     TmuxKeys{Prev: "C-Up", Next: "C-Down", Live: "M-g", Toggle: "M-z"},
-		Colors:   Colors{Accent: "#1f8a8a", Live: "#7fffd4", Muted: "#c0c0c0", Danger: "#b83a3a", Dim: "#6c6c6c"},
+		Colors:   Colors{Accent: "#1f8a8a", Live: "#7fffd4", Muted: "#c0c0c0", Danger: "#b83a3a", Dim: "#6c6c6c", Line: "#262626"},
 	}
 }
 
@@ -101,6 +103,7 @@ func (c *Config) normalize() {
 	fill(&c.Colors.Muted, d.Colors.Muted)
 	fill(&c.Colors.Danger, d.Colors.Danger)
 	fill(&c.Colors.Dim, d.Colors.Dim)
+	fill(&c.Colors.Line, d.Colors.Line)
 }
 
 // WriteDefault writes the defaults to path and refuses to overwrite.

@@ -92,7 +92,9 @@ export const register: Register = (on, options) => {
       name: 'tele',
       description: 'Teleprompter: show/hide, prev|next|live|first, list, clear, export, help',
     })
-    await update($, hidden, () => opt.startHidden)
+    // Started by `ctp split`: the strip is already on top, so stay out of the way.
+    const underCtp = (await $.env.get('CTP_STRIP')) === '1'
+    await update($, hidden, () => opt.startHidden || underCtp)
 
     // Loaded mid-session (or after a reload with an empty timeline): seed from
     // the transcript so the strip is not blank until the next step.
