@@ -240,6 +240,9 @@ func (m *Model) flash(s string) {
 
 // ---------- tmux pane sizing ----------
 
+// resize is a variable so tests can record calls instead of running tmux.
+var resize = func(pane string, rows int) { _ = tmux.Resize(pane, rows) }
+
 func (m *Model) baseRows() int { return m.cfg.Rows + 1 }
 
 func (m *Model) growFor(rows int) {
@@ -253,15 +256,17 @@ func (m *Model) growFor(rows int) {
 		rows = wh - 4
 	}
 	if rows > m.height {
-		_ = tmux.Resize(m.pane, rows)
+		resize(m.pane, rows)
 	}
 }
 
 func (m *Model) restore() {
-	if m.pane == "" || m.restoreRows == 0 || m.expanded || m.collapsed {
+	// restoreRows is whatever height the pane had before the overlay grew it,
+	// collapsed (1) or expanded included, so restoring it is always right.
+	if m.pane == "" || m.restoreRows == 0 {
 		return
 	}
-	_ = tmux.Resize(m.pane, m.restoreRows)
+	resize(m.pane, m.restoreRows)
 	m.restoreRows = 0
 }
 

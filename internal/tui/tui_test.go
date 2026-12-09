@@ -90,3 +90,20 @@ func TestPaletteGotoAndExport(t *testing.T) {
 		t.Errorf("export: %v\n%s", err, data)
 	}
 }
+
+func TestOverlayRestoresCollapsedHeight(t *testing.T) {
+	var calls []int
+	resize = func(_ string, rows int) { calls = append(calls, rows) }
+	defer func() { resize = func(pane string, rows int) {} }()
+
+	m := New(config.Default(), Source{Session: "/nonexistent.jsonl"}, true)
+	m.pane = "%9"
+	m.collapsed = true
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 1})
+	m.growFor(20)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	m.restore()
+	if len(calls) < 2 || calls[len(calls)-1] != 1 {
+		t.Fatalf("resize calls %v: the last must restore the collapsed height 1", calls)
+	}
+}
