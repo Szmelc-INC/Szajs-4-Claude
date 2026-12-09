@@ -18,7 +18,7 @@ const BAND = {
 
 
 // The engine's side: everything the mod calls on `$` that no plugin answers.
-function engine(on: any, past: unknown[] = []) {
+function engine(on: any, past: unknown[] = [], env: Record<string, string> = {}) {
   let now = 1_765_280_000_000
   const store = new Map<string, unknown>()
   on('command.register', () => ({ value: { command: 'tele' } }))
@@ -31,6 +31,7 @@ function engine(on: any, past: unknown[] = []) {
     return { value: undefined }
   })
   on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('env.get', (_: unknown, e: { name: string }) => ({ value: env[e.name] }))
   // Each step answers with the next scripted response.
   const script: { answer: string; tools: string[] }[] = []
   on('turn.step', async function* (_: unknown, e: { turnId: string; index: number }) {
@@ -175,3 +176,15 @@ test('the timeline pane lists every entry and jumps on press', async ($, on) => 
   }
 })
 
+
+test('under `ctp split` (CTP_STRIP=1) the band starts hidden', async ($, on) => {
+  const script = engine(on, [], { CTP_STRIP: '1' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  script.push({ answer: 'hello there', tools: ['Read'] })
+  await runStep($, 0)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /hello there/ })).toBeUndefined()
+  await $.command.run({ command: 'tele', args: 'on' } as any)
+  expect(await ui.find({ type: 'Text', text: /hello there/ })).toBeDefined()
+  await ui.unmount()
+})

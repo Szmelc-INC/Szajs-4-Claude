@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -12,6 +13,48 @@ import (
 // WindowOption names the window option that holds the strip's pane id.
 // Bindings read it, so they act only in windows that have a strip.
 const WindowOption = "@ctp_pane"
+
+// Socket is the private tmux server `ctp split` starts outside tmux.
+const Socket = "ctp"
+
+// Config is the private tmux's configuration: no status bar, no key delay,
+// true color and extended keys passed through, a quiet border. extra lines
+// (config tmux_extra) come last, so they can override anything.
+func Config(line string, extra []string) string {
+	lines := []string{
+		"set -g status off",
+		"set -sg escape-time 0",
+		"set -g mouse on",
+		"set -g focus-events on",
+		"set -g history-limit 50000",
+		"set -g default-terminal tmux-256color",
+		"set -as terminal-features ',*:RGB'",
+		"set -as terminal-features ',xterm*:extkeys:clipboard'",
+		"set -g extended-keys on",
+		"set -g allow-passthrough on",
+		"set -g set-clipboard on",
+		"set -g pane-border-lines single",
+		fmt.Sprintf("set -g pane-border-style fg=%s", line),
+		fmt.Sprintf("set -g pane-active-border-style fg=%s", line),
+		"set -g pane-border-status off",
+	}
+	lines = append(lines, extra...)
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// WriteConfig writes Config to the runtime dir and returns its path.
+func WriteConfig(line string, extra []string) (string, error) {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	dir = filepath.Join(dir, "ctp")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "tmux.conf")
+	return path, os.WriteFile(path, []byte(Config(line, extra)), 0o600)
+}
 
 // Inside reports whether we run inside tmux.
 func Inside() bool { return os.Getenv("TMUX") != "" }

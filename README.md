@@ -33,7 +33,11 @@ ctp split                        # tmux: strip on top, claude below
 ctp split -- --model opus -c     # anything after -- goes to claude
 ```
 
-Outside tmux, `ctp split` starts a tmux session first. When Claude exits, the strip closes with it.
+Works in any terminal (kitty, foot, alacritty, …). Outside tmux, `ctp split` starts a private, invisible tmux of its own (socket `ctp`, no status bar, no Esc delay, true color, mouse): what you see is your terminal split in two, the strip on top and Claude with its usual prompt and status line below. Your own tmux and its config are never touched. Inside tmux it splits the current window. When Claude exits, the strip and the private tmux close with it.
+
+If the [teleprompter mod](plugins/teleprompter) is installed, Claude started by `ctp split` gets `CTP_STRIP=1` and the mod hides its own band above the prompt, so the narration is shown once, on top.
+
+> The strip follows sessions started through `ctp split` (or any session with `ctp watch -s ID` in another pane or window). A Claude session that is already running cannot be moved under a strip after the fact.
 
 **LIVE / HOLD.** LIVE follows the newest entry. Step back and the strip switches to HOLD: new entries no longer move it, and `+N newer` shows how far behind you are. Stepping forward onto the newest entry switches back to LIVE.
 
@@ -92,11 +96,14 @@ Global flags: `--config FILE`, `--no-color` (or `NO_COLOR`), `--json`.
   "poll_ms": 250,
   "claude": "claude",
   "tmux_keys": { "prev": "C-Up", "next": "C-Down", "live": "M-g", "toggle": "M-z" },
-  "colors": { "accent": "#1f8a8a", "live": "#7fffd4", "muted": "#c0c0c0", "danger": "#b83a3a", "dim": "#6c6c6c" }
+  "tmux_extra": [],
+  "colors": { "accent": "#1f8a8a", "live": "#7fffd4", "muted": "#c0c0c0", "danger": "#b83a3a", "dim": "#6c6c6c", "line": "#262626" }
 }
 ```
 
-An empty `tmux_keys` entry disables that key.
+An empty `tmux_keys` entry disables that key. `tmux_extra` holds extra tmux commands for the private tmux, applied last (e.g. `"set -g mouse off"`). `colors.line` is the border between the strip and Claude.
+
+Tip: `alias cc='ctp split --'` and start Claude with `cc` (`cc --resume`, `cc --model opus`, …).
 
 ## Install
 

@@ -243,7 +243,8 @@ func newSplit() *cobra.Command {
 		Use:   "split [-- claude args...]",
 		Short: "Run Claude in tmux with the strip on top",
 		Long: "Split the tmux window: the teleprompter strip on top, Claude Code below.\n" +
-			"Outside tmux a new tmux session is started first. When Claude exits the\n" +
+			"Outside tmux, ctp starts a private tmux (own socket, no status bar) that\n" +
+			"looks like a plain split of your terminal. When Claude exits the\n" +
 			"strip closes. Global tmux keys (config tmux_keys) steer the strip from the\n" +
 			"Claude pane; in windows without a strip they pass through unchanged.",
 		Example: "  ctp split\n  ctp split -- --model opus --resume\n  ctp split --rows 5 --no-keys",
@@ -258,7 +259,15 @@ func newSplit() *cobra.Command {
 				if err != nil {
 					return errors.New("tmux not found: install tmux or use `ctp watch` in a second terminal")
 				}
-				argv := append([]string{"tmux", "new-session", "-c", w.cwd, self}, os.Args[1:]...)
+				// A private, invisible tmux: own socket and config, so the
+				// person's tmux (if any) is untouched and nothing but the two
+				// panes shows.
+				conf, err := tmux.WriteConfig(g.cfg.Colors.Line, g.cfg.TmuxExtra)
+				if err != nil {
+					return err
+				}
+				argv := []string{"tmux", "-L", tmux.Socket, "-f", conf, "new-session", "-s", fmt.Sprintf("ctp-%d", os.Getpid()), "-c", w.cwd, self}
+				argv = append(argv, os.Args[1:]...)
 				return syscall.Exec(tm, argv, os.Environ())
 			}
 			watchArgv := []string{self, "watch", "--wait", "--since", strconv.FormatInt(time.Now().Unix()-2, 10), "--cwd", w.cwd, "--rows", strconv.Itoa(g.cfg.Rows)}
@@ -296,6 +305,9 @@ func newSplit() *cobra.Command {
 			child := exec.Command(parts[0], append(parts[1:], args...)...)
 			child.Dir = w.cwd
 			child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+			// Tells the teleprompter mod (if installed) that the strip is on
+			// top already, so it hides its own band above the prompt.
+			child.Env = append(os.Environ(), "CTP_STRIP=1")
 			// Ctrl+C belongs to Claude; ctp waits and cleans up.
 			signal.Ignore(os.Interrupt, syscall.SIGQUIT)
 			err = child.Run()

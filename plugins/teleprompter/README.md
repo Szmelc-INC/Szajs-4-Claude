@@ -19,6 +19,7 @@ A Claude Code mod that pins Claude's short step-by-step narration ("Now I read t
 - **Fixed height.** The strip always takes the same number of rows (3 by default), so the prompt never jumps. Long entries are cut with `…`. Press `e` to expand, or read them in full in the timeline pane.
 - **Timeline pane.** `/tele list` (or `t`) opens every entry. In fullscreen it docks beside the transcript, and inline otherwise. Press an entry to jump to it.
 - **Backfill.** When loaded mid-session, it seeds the timeline from the transcript you already have.
+- **Steps aside for `ctp`.** In a Claude started by [`ctp split`](../../README.md#ctp--teleprompter-on-top) (env `CTP_STRIP=1`) the band starts hidden, since the strip is already on top. `/tele` still shows it.
 
 ## Keys
 
