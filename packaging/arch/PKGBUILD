@@ -1,0 +1,60 @@
+# Maintainer: Szmelc-INC <https://github.com/Szmelc-INC>
+pkgname=szajs-4-claude-git
+_repo=Szajs-4-Claude
+pkgver=r1.0000000
+pkgrel=1
+pkgdesc="Claude Code add-ons: ctp teleprompter strip, statusbar-10k status line, teleprompter mod"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Szmelc-INC/Szajs-4-Claude"
+license=('MIT')
+depends=('glibc' 'python')
+makedepends=('go' 'git')
+optdepends=('tmux: ctp split (strip on top of Claude)')
+provides=('ctp' 'statusbar-10k')
+conflicts=('ctp')
+source=("$_repo::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_repo"
+  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd "$_repo"
+  export GOPATH="$srcdir/gopath"
+  go mod download -modcacherw
+}
+
+build() {
+  cd "$_repo"
+  export GOPATH="$srcdir/gopath"
+  export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
+  export GOFLAGS="-buildmode=pie -trimpath -mod=readonly -modcacherw"
+  go build -ldflags "-linkmode=external -X github.com/Szmelc-INC/Szajs-4-Claude/internal/cli.Version=$pkgver" -o ctp ./cmd/ctp
+  ./ctp completion zsh > _ctp
+  ./ctp completion bash > ctp.bash
+  ./ctp completion fish > ctp.fish
+}
+
+check() {
+  cd "$_repo"
+  export GOPATH="$srcdir/gopath"
+  go test ./...
+  python -I statusbar/statusbar.py --self-test
+}
+
+package() {
+  cd "$_repo"
+  install -Dm755 ctp "$pkgdir/usr/bin/ctp"
+  install -Dm755 statusbar/statusbar.py "$pkgdir/usr/bin/statusbar-10k"
+  install -Dm644 _ctp "$pkgdir/usr/share/zsh/site-functions/_ctp"
+  install -Dm644 ctp.bash "$pkgdir/usr/share/bash-completion/completions/ctp"
+  install -Dm644 ctp.fish "$pkgdir/usr/share/fish/vendor_completions.d/ctp.fish"
+  install -d "$pkgdir/usr/share/szajs-4-claude"
+  cp -r --no-preserve=ownership plugins "$pkgdir/usr/share/szajs-4-claude/"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 statusbar/README.md "$pkgdir/usr/share/doc/$pkgname/statusbar.md"
+  install -Dm644 plugins/teleprompter/README.md "$pkgdir/usr/share/doc/$pkgname/teleprompter-mod.md"
+}

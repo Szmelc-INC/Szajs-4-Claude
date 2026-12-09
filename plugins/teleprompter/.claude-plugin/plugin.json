@@ -1,0 +1,93 @@
+{
+  "name": "teleprompter",
+  "version": "0.1.0",
+  "description": "Pinned teleprompter strip for Claude's step-by-step narration: read it at your pace, step through the timeline with keys.",
+  "license": "MIT",
+  "keywords": [
+    "teleprompter",
+    "narration",
+    "timeline",
+    "band",
+    "tui"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "rows": {
+      "type": "number",
+      "title": "Text rows",
+      "description": "Fixed number of text rows the strip shows (the prompt never jumps).",
+      "default": 3
+    },
+    "max_entries": {
+      "type": "number",
+      "title": "Timeline length",
+      "description": "How many narration entries the timeline keeps.",
+      "default": 500
+    },
+    "include_final": {
+      "type": "boolean",
+      "title": "Include final answers",
+      "description": "Also record a turn's final answer (the step with no tool calls).",
+      "default": true
+    },
+    "include_subagents": {
+      "type": "boolean",
+      "title": "Include subagents",
+      "description": "Also record narration from subagents.",
+      "default": false
+    },
+    "start_hidden": {
+      "type": "boolean",
+      "title": "Start hidden",
+      "description": "Start each session with the strip hidden (/tele on shows it).",
+      "default": false
+    },
+    "show_buttons": {
+      "type": "boolean",
+      "title": "Show key hints",
+      "description": "Draw the k/j/g/e/t/x buttons in the header.",
+      "default": true
+    },
+    "action_prev": {
+      "type": "string",
+      "title": "Action: older",
+      "description": "Engine keybinding action whose chord steps older from the prompt. app:diffFileListUp = ctrl+up / alt+up. 'none' disables.",
+      "default": "app:diffFileListUp"
+    },
+    "action_next": {
+      "type": "string",
+      "title": "Action: newer",
+      "description": "Engine keybinding action whose chord steps newer. app:diffFileListDown = ctrl+down / alt+down.",
+      "default": "app:diffFileListDown"
+    },
+    "action_live": {
+      "type": "string",
+      "title": "Action: live",
+      "description": "Engine keybinding action whose chord jumps to LIVE. Unbound by default: bind a chord to it in ~/.claude/keybindings.json.",
+      "default": "app:toggleDiffPreSession"
+    },
+    "color_accent": {
+      "type": "string",
+      "title": "Accent color",
+      "description": "Bar, tools and counters.",
+      "default": "#1f8a8a"
+    },
+    "color_live": {
+      "type": "string",
+      "title": "LIVE badge color",
+      "description": "Background of the LIVE badge (black text).",
+      "default": "#7fffd4"
+    },
+    "color_muted": {
+      "type": "string",
+      "title": "Muted color",
+      "description": "Paused badge and secondary text.",
+      "default": "#c0c0c0"
+    }
+  },
+  "author": {
+    "name": "Szmelc-INC"
+  },
+  "homepage": "https://github.com/Szmelc-INC/Szajs-4-Claude",
+  "repository": "https://github.com/Szmelc-INC/Szajs-4-Claude"
+}

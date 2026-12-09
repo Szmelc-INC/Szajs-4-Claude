@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go build -o /tmp/ctp ./cmd/ctp
+      - name: completions are up to date
+        run: |
+          /tmp/ctp completion zsh  | diff -u completions/_ctp -
+          /tmp/ctp completion bash | diff -u completions/ctp.bash -
+          /tmp/ctp completion fish | diff -u completions/ctp.fish -
+
+  statusbar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -I statusbar/statusbar.py --self-test
+      - run: python -I statusbar/statusbar.py --demo
+
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: manifests are valid JSON
+        run: |
+          for f in .claude-plugin/marketplace.json plugins/*/.claude-plugin/plugin.json plugins/*/hooks/hooks.json; do
+            jq empty "$f" && echo "ok $f"
+          done
+
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix build -L .#default
+      - run: ./result/bin/ctp version && ./result/bin/statusbar-10k --self-test
+      - run: nix flake check -L
