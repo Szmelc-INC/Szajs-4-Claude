@@ -1,0 +1,60 @@
+{
+  description = "Szajs-4-Claude: ctp (Claude teleprompter), statusbar-10k and a Claude Code mod";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+  outputs = { self, nixpkgs }:
+    let
+      systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
+      forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      version = "0.1.0";
+    in
+    {
+      packages = forAll (pkgs: rec {
+        ctp = pkgs.buildGoModule {
+          pname = "ctp";
+          inherit version;
+          src = ./.;
+          vendorHash = "sha256-TvLQLKnRx0XiXXXxahkcRc08dufGKqZ7kZ3XxiuSttU=";
+          subPackages = [ "cmd/ctp" ];
+          ldflags = [ "-s" "-w" "-X github.com/Szmelc-INC/Szajs-4-Claude/internal/cli.Version=${version}" ];
+          nativeBuildInputs = [ pkgs.installShellFiles pkgs.makeWrapper ];
+          postInstall = ''
+            installShellCompletion --cmd ctp \
+              --bash <($out/bin/ctp completion bash) \
+              --zsh <($out/bin/ctp completion zsh) \
+              --fish <($out/bin/ctp completion fish)
+            install -Dm755 statusbar/statusbar.py $out/libexec/statusbar-10k
+            makeWrapper ${pkgs.python3}/bin/python3 $out/bin/statusbar-10k --add-flags $out/libexec/statusbar-10k
+            mkdir -p $out/share/szajs-4-claude
+            cp -r plugins $out/share/szajs-4-claude/
+            install -Dm644 LICENSE $out/share/licenses/ctp/LICENSE
+            install -Dm644 README.md $out/share/doc/ctp/README.md
+          '';
+          postFixup = ''
+            wrapProgram $out/bin/ctp --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.tmux ]}
+          '';
+          meta = {
+            description = "Claude teleprompter: Claude Code's narration in a pinned strip above the session";
+            homepage = "https://github.com/Szmelc-INC/Szajs-4-Claude";
+            license = pkgs.lib.licenses.mit;
+            mainProgram = "ctp";
+          };
+        };
+        default = ctp;
+      });
+
+      apps = forAll (pkgs: {
+        default = {
+          type = "app";
+          program = "${self.packages.${pkgs.stdenv.hostPlatform.system}.ctp}/bin/ctp";
+        };
+      });
+
+      devShells = forAll (pkgs: {
+        default = pkgs.mkShell {
+          packages = [ pkgs.go pkgs.gopls pkgs.tmux pkgs.python3 pkgs.jq pkgs.gnumake ];
+        };
+      });
+    };
+}
