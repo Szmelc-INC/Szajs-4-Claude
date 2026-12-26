@@ -36,6 +36,28 @@ type Limits struct {
 	MaxAttempts    int     `json:"max_attempts"`     // runs without finishing before a task is blocked
 	RuntimeMax     string  `json:"runtime_max"`      // systemd RuntimeMaxSec of a worker
 	Nice           int     `json:"nice"`
+	RunCost5       RunCost `json:"run_cost5"` // 5h share one worker run is expected to use, see engine.fit
+}
+
+// RunCost is the expected 5h share of one worker run by effort. Rough, meant
+// to be tuned: the runs of 2026-12-26 used 0.01-0.25.
+type RunCost struct {
+	Low    float64 `json:"low"`
+	Medium float64 `json:"medium"`
+	High   float64 `json:"high"`
+	Xhigh  float64 `json:"xhigh"`
+}
+
+func (r RunCost) of(effort string) float64 {
+	switch effort {
+	case "low":
+		return r.Low
+	case "high":
+		return r.High
+	case "xhigh", "max":
+		return r.Xhigh
+	}
+	return r.Medium
 }
 
 // Models per mode (aliases the launcher understands).
@@ -129,7 +151,8 @@ func DefaultConfig() Config {
 		Models:     Models{High: "opus", Normal: "sonnet", Eco: "haiku"},
 		Limits: Limits{Spawn5: 0.88, Eco5: 0.95, Hold5: 0.97, Kill5: 0.99, Hold7: 0.985, Kill7: 0.993,
 			TrickleHold5: 0.995, TrickleKill5: 0.999, ResumeBelow5: 0.5, Pause5: 0.97, B5: 0.0054,
-			RankWaitMin: 30, CuratorEveryS: 600, RegulateEveryS: 1800, Land5: 0.95, Band5: 0.05, ReviewEveryS: 86400, MaxAttempts: 4, RuntimeMax: "4h", Nice: 5},
+			RankWaitMin: 30, CuratorEveryS: 600, RegulateEveryS: 1800, Land5: 0.95, Band5: 0.05, ReviewEveryS: 86400, MaxAttempts: 4, RuntimeMax: "4h", Nice: 5,
+			RunCost5: RunCost{Low: 0.02, Medium: 0.07, High: 0.10, Xhigh: 0.15}},
 		Commands: Commands{Tasks: "sz", Budget: "claude-budget", Launcher: "centrala", Notify: "dc-notify"},
 		// The WrAPI lane is opt-in: "wrapi_lane": {"enabled": true}.
 		Wrapi: Wrapi{Enabled: false, Tags: []string{"research", "chore", "chores", "via-wrapi"}, Roles: []string{RoleReview},
@@ -208,6 +231,8 @@ func (c Config) check() error {
 	case !(l.Spawn5 > 0 && l.Hold5 > 0 && l.Hold5 <= l.Kill5 && l.Kill5 <= 1 && l.Hold7 > 0 && l.Hold7 <= l.Kill7 && l.Kill7 <= 1 &&
 		l.TrickleHold5 > 0 && l.TrickleHold5 <= l.TrickleKill5 && l.TrickleKill5 <= 1):
 		return errors.New("autopilot config: limits must satisfy 0 < hold <= kill <= 1 (5h, 7d, trickle)")
+	case min(l.RunCost5.Low, l.RunCost5.Medium, l.RunCost5.High, l.RunCost5.Xhigh) < 0:
+		return errors.New("autopilot config: run_cost5 must be >= 0")
 	case l.MaxAttempts < 1:
 		return errors.New("autopilot config: max_attempts must be >= 1")
 	}
