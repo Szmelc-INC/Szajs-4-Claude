@@ -63,7 +63,8 @@ var commands []entry
 
 // Register adds a subcommand factory. order sorts help output (status 10,
 // budget 15, config 20, snapshot 30, session 40, backup 50, profile 60, army 70,
-// autopilot 75, centrala 77, harness 80, provider 90, zcode 95, tui 100).
+// autopilot 75, centrala 77, harness 80, identity 85, doctrine 86, provider 90, wrapi 92, zcode 95,
+// tui 100).
 func Register(order int, f func(*Env) *cobra.Command) {
 	commands = append(commands, entry{order, f})
 }

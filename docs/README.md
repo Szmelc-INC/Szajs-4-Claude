@@ -11,6 +11,7 @@ Reference and planning documents that do not belong to one topic folder.
 | [agentic-army.md](agentic-army.md) | `army`, `provider`: providers, env vars, ledger, queue |
 | [agentic-autopilot.md](agentic-autopilot.md) | `autopilot`: unattended worker pool, limits, queue order, prompts, contracts |
 | [agentic-zcode.md](agentic-zcode.md) | `zcode run/usage/sessions`: headless ZCode app-server driver, result JSON, auth |
+| [agentic-doctrine.md](agentic-doctrine.md) | `doctrine show/install`: how an agent works, one text per harness; `wrapi` passthrough |
 | [agentic-harnesses.md](agentic-harnesses.md) | Supported harnesses, captured paths, `harness install` |
 | [centrala.md](centrala.md) | `centrala`/`hq`: central session launcher, workspaces, `perm` self-config, plugin |
 | [claude-budget.md](claude-budget.md) | Usage windows and `claude-budget` (sources oauth/probe/snapshots, plan) |

@@ -48,6 +48,8 @@ agentic identity list                       # the nine documents
 agentic identity install --to ~/project     # SOUL.md, MORALITY.md, AGENTS.md, … where the harness reads
 agentic identity install --to ~/.pi/agent   # every run of that harness
 agentic identity show morality
+agentic doctrine install ./AGENTS.md       # how an agent works: atomic ops, rapid, WrAPI, done
+agentic wrapi agent -C ./repo "TASK"       # a free web AI works on a directory
 ```
 
 A file that is there already is kept (a project's own `AGENTS.md` survives);

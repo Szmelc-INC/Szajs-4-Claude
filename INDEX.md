@@ -15,6 +15,7 @@ Map of Agentic-101, a practical handbook and toolbox for AI agents. Start at [RE
 | [harnesses/claude-code/](harnesses/claude-code) | Claude Code add-ons: teleprompter mod, centrala plugin, statusbar-10k, budget hook |
 | [docs/](docs/README.md) | Cross-cutting docs |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Spec of the `agentic` CLI + TUI and milestones M1..M6 |
+| [docs/agentic-doctrine.md](docs/agentic-doctrine.md) | How an agent works (atomic ops, rapid, WrAPI, done) and `agentic doctrine` / `agentic wrapi` |
 | [scripts/](scripts/README.md) | Standalone helper scripts |
 
 ## Toolbox (code)
