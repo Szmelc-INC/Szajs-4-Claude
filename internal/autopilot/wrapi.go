@@ -164,10 +164,10 @@ func (e *Engine) laneTick(ctx context.Context, tasks []Task) {
 	}
 	defer release()
 	rows := e.laneRuns()
-	rows = e.reconcile(ctx, rows, tasks)
+	rows, ended := e.reconcile(ctx, rows, tasks)
 	// A claim without a run on record (crash between start and bookkeeping) goes back to the queue.
 	for _, t := range tasks {
-		if t.Kind == "task" && t.Status == "doing" && t.Assignee == e.Cfg.Wrapi.Assignee && !activeRun(rows, t.ID) &&
+		if t.Kind == "task" && t.Status == "doing" && t.Assignee == e.Cfg.Wrapi.Assignee && !activeRun(rows, t.ID) && !ended[t.ID] &&
 			slices.ContainsFunc(t.Tags, func(g string) bool { return slices.Contains(e.Cfg.Wrapi.Tags, g) }) {
 			_ = e.Tasks.Set(ctx, t.ID, []string{"status=todo", "assignee="}, "wrapi lane: no run on record → back to the queue")
 		}
@@ -254,15 +254,19 @@ func (e *Engine) laneStart(ctx context.Context, rows []laneRun, t Task, tasks []
 	return rows, nil
 }
 
-// reconcile handles the active runs that ended.
-func (e *Engine) reconcile(ctx context.Context, rows []laneRun, tasks []Task) []laneRun {
+// reconcile handles the active runs that ended; ended has their tasks.
+func (e *Engine) reconcile(ctx context.Context, rows []laneRun, tasks []Task) ([]laneRun, map[string]bool) {
+	ended := map[string]bool{}
 	if !slices.ContainsFunc(rows, func(r laneRun) bool { return r.Status == "active" }) {
-		return rows
+		return rows, ended
 	}
 	list, err := e.Wrapi.Runs(ctx)
 	if err != nil {
 		e.St.Log("wrapi ps FAILED: %v", err)
-		return rows
+		for _, r := range rows {
+			ended[r.Task] = ended[r.Task] || r.Status == "active" // unknown: leave their claims alone
+		}
+		return rows, ended
 	}
 	byID := map[string]Task{}
 	for _, t := range tasks {
@@ -285,14 +289,14 @@ func (e *Engine) reconcile(ctx context.Context, rows []laneRun, tasks []Task) []
 		case !ok:
 			x = WrapiRun{ID: r.Run, Status: "failed", Text: "run vanished from wrapi agent ps"}
 		case x.Status == "done":
-			rows[i] = e.laneDone(ctx, r, x, byID[r.Task])
+			rows[i], ended[r.Task] = e.laneDone(ctx, r, x, byID[r.Task]), true
 			continue
 		case x.Status != "failed" && x.Status != "stopped" && x.Status != "interrupted":
 			continue // queued, running
 		}
-		rows = e.laneFail(ctx, rows, i, x, byID[r.Task], tasks)
+		rows, ended[r.Task] = e.laneFail(ctx, rows, i, x, byID[r.Task], tasks), true
 	}
-	return rows
+	return rows, ended
 }
 
 func (r laneRun) driverOf(x WrapiRun) string { return cmp.Or(x.Driver, r.Driver) }

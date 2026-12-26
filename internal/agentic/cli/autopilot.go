@@ -75,7 +75,7 @@ func autopilotCmd(e *Env) *cobra.Command {
 			})},
 		&cobra.Command{Use: "kick", Short: "Run a tick now, through its systemd unit", Args: cobra.NoArgs,
 			RunE: withAutopilot(func(cmd *cobra.Command, ap *autopilot.Engine, _ []string) error { return ap.Units.Kick(cmd.Context()) })},
-		apKill(e), apConfig(e), apPrompt(e), apHook(e), apEnded(),
+		apKill(e), apConfig(e), apPrompt(e), apHook(e), apEnded(), apWrapi(e),
 	)
 	return cmd
 }

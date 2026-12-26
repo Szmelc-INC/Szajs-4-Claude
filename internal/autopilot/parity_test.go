@@ -325,6 +325,7 @@ func TestLegacyParity(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Self = "szmelc-autopilot"
+	cfg.Wrapi.Enabled = false // Go only
 	for _, sc := range scenarios {
 		t.Run(sc.name, func(t *testing.T) {
 			const rel = ".local/state/szmelc-autopilot"
@@ -354,9 +355,10 @@ func TestLegacyParity(t *testing.T) {
 	}
 }
 
-// parityConfig is DefaultConfig without the Go-only regulator and daily review.
+// parityConfig is DefaultConfig without the Go-only regulator, daily review and WrAPI lane.
 func parityConfig() Config {
 	c := DefaultConfig()
 	c.Limits.RegulateEveryS, c.Limits.ReviewEveryS = 0, 0
+	c.Wrapi.Enabled = false
 	return c
 }
