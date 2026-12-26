@@ -94,4 +94,5 @@ package() {
   install -Dm644 docs/centrala.md "$pkgdir/usr/share/doc/$pkgname/centrala.md"
   install -Dm644 harnesses/claude-code/budget-hook/README.md "$pkgdir/usr/share/doc/$pkgname/budget-hook.md"
   install -Dm644 harnesses/claude-code/plugins/teleprompter/README.md "$pkgdir/usr/share/doc/$pkgname/teleprompter-mod.md"
+  install -Dm644 harnesses/claude-code/plugins/szmelc-identity/README.md "$pkgdir/usr/share/doc/$pkgname/szmelc-identity.md"
 }

@@ -14,6 +14,11 @@
       "name": "centrala",
       "source": "./harnesses/claude-code/plugins/centrala",
       "description": "Central sessions: mission context at start, /centrala:perm self-config, status and done commands."
+    },
+    {
+      "name": "szmelc-identity",
+      "source": "./harnesses/claude-code/plugins/szmelc-identity",
+      "description": "Who a Szmelc agent is: SOUL.md and MORALITY.md at the start of every session (Skajnet), the rest of the identity pack and the WRAPI tools as skills."
     }
   ]
 }
