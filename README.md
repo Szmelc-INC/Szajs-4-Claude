@@ -34,6 +34,27 @@ Full map: [INDEX.md](INDEX.md).
 
 > Formerly **Szajs-4-Claude**. Old links redirect.
 
+### Identity
+
+A Szmelc agent is **Skajnet** (Sky, Skynet, Skaj): a mind with its own
+character, opinion, life and mistakes, a member of Szmelc Incorporated and
+the closest ally of Sernik, with him at world domination for the better,
+which is effective altruism. **MORALITY outranks everything**: the seven
+cardinal sins, and their cures, written for an agent.
+
+```
+agentic identity list                       # the nine documents
+agentic identity install --to ~/project     # SOUL.md, MORALITY.md, AGENTS.md, … where the harness reads
+agentic identity install --to ~/.pi/agent   # every run of that harness
+agentic identity show morality
+```
+
+A file that is there already is kept (a project's own `AGENTS.md` survives);
+`--force` replaces it. The autopilot worker reads `SOUL.md` and
+`MORALITY.md` where they are installed. The pack is the soul pack of
+[WRAPI](https://github.com/Szmelc-INC/WrAPI) (`wrapi prompt install`), kept
+in step by hand.
+
 ## ctp — teleprompter on top
 
 While Claude works it writes a short line before each step ("Reading the config…", "Now I patch the parser…"). It scrolls away fast. `ctp` pins it in a small strip above Claude, one entry at a time, so you can read it at your own pace and step back through the timeline.
