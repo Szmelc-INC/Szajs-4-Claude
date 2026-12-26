@@ -22,6 +22,7 @@ derived from session boards, and health. Everything is scriptable with `--json`.
 |---|---|---|---|---|
 | `claude` | subscription | none (claude-budget chain) | oauth usage endpoint, cached | no tokens |
 | `ollama` | local | none; `OLLAMA_HOST` (default `http://127.0.0.1:11434`) | `GET /api/tags`, `GET /api/ps` | none; refused connection = state `down`, no error |
+| `szmelc-router` | local | none; `SZMELC_ROUTER_URL` (default `http://127.0.0.1:8788`; 8787 is WrAPI) | `GET /v1/health` | none; the stack's one model endpoint: summary = providers available and whether WrAPI's web chats (`wrapi/auto`) are inside; refused connection = state `down`, no error |
 | `groq` | api | `GROQ_API_KEY` | `GET /openai/v1/models` | no generation tokens |
 | `gemini` | api | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | `GET /v1beta/models?pageSize=1` (key in the `x-goog-api-key` header) | no generation tokens |
 | `openrouter` | api | `OPENROUTER_API_KEY` | `GET /api/v1/key` | free; returns the free-model daily counter and key credit limit |
