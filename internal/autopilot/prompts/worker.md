@@ -24,5 +24,10 @@ Mode {{.Mode}}, model {{.Model}}, your effort: {{.Effort}}. Effort is a default,
 6. Long jobs (more than ~10 min): never poll them. Start the job as its own unit
    (`systemd-run --user --unit=apjob-{{.ID}}-<slug> …`, log to a file), then `{{.Self}} wait {{.ID}} apjob-{{.ID}}-<slug>`,
    checkpoint and end your answer: you are resumed once the unit has finished.
+   Task tagged `verify`: a sandboxed WrAPI agent did it; its log names the output (out dir, or worktree + branch with
+   uncommitted changes). Review that, do not redo it: plain outputs → a quick plausibility and source check; a diff
+   (`verify-diff`) → read it, build/test it, commit it on that branch, push and PR as usual, or discard it. Then rate the
+   driver (`{{.Self}} wrapi rate DRIVER quality|instructions|honesty -10..10 "why"`), remove the tags verify and
+   verify-diff, and `{{.Self}} wrapi clean {{.ID}}` once nothing in the dirs is needed. Bad output → redo or reopen it.
 7. Stay on this one task. Follow-up work that can run unattended → `sz add task "…" -t {{.Tag}} -p P2`.
 8. Finish: `sz set {{.ID}} status=done -m "<outcome>"` (or blocked), `centrala done "<outcome>"`. Final answer ≤10 lines.

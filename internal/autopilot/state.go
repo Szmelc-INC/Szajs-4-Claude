@@ -26,6 +26,7 @@ import (
 //	last-tick     one line about the newest tick
 //	runs/ID       finished runs of a task; ID.start epoch, ID.eff effort of the
 //	              newest run, ID.effort escalation override, ID.wait parked on unit
+//	wrapi/        the WrAPI lane, see wrapi.go
 //	autopilot.log
 type State struct {
 	Dir string
@@ -40,7 +41,24 @@ func (s State) Init() error {
 	if s.Dry != nil {
 		return nil
 	}
-	return os.MkdirAll(s.path("runs"), 0o755)
+	if err := os.MkdirAll(s.path("runs"), 0o755); err != nil {
+		return err
+	}
+	return os.MkdirAll(s.path("wrapi"), 0o755)
+}
+
+// Append adds text to a file (journals).
+func (s State) Append(name, text string) error {
+	if s.Dry != nil {
+		fmt.Fprintf(s.Dry, "state   append %s (%d bytes)\n", name, len(text))
+		return nil
+	}
+	f, err := os.OpenFile(s.path(name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(text)
+	return errors.Join(err, f.Close())
 }
 
 // LogPath is the event log.

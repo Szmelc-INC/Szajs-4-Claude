@@ -41,6 +41,7 @@ type View struct {
 	LastTick string       `json:"last_tick"`
 	Workers  []Worker     `json:"workers"`
 	Queue    []Queued     `json:"queue"`
+	Lane     *LaneView    `json:"wrapi_lane,omitempty"`
 	Log      []string     `json:"log"`
 	Errors   []string     `json:"errors,omitempty"`
 }
@@ -98,6 +99,7 @@ func (e *Engine) Look(ctx context.Context, logLines int) View {
 			v.Queue = append(v.Queue, Queued{Item: it, WaitsFor: e.St.Get("runs/" + it.ID + ".wait")})
 		}
 	}
+	v.Lane = e.laneView(tasks)
 	return v
 }
 

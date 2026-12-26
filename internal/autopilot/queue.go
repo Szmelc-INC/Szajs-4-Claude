@@ -89,10 +89,21 @@ func (s State) SetScore(id string, v Score, why string) error {
 	return nil
 }
 
-// Rank builds the queue: tagged tasks that can run now, best first. Order:
+// Rank builds the Claude queue: tagged tasks that can run now, best first,
+// without the WrAPI lane's (LaneQueue). Order:
 // resumed (doing) → top tier → rank → prio → source order. all also keeps
 // tasks whose deps are still open.
 func (c Config) Rank(tasks []Task, scores map[string]Score, all bool) []Item {
+	return c.rank(tasks, scores, all, false)
+}
+
+// LaneQueue is the WrAPI lane's queue: queue tasks the lane takes (see
+// Wrapi.takes), deps done, in the same order. Rank leaves them out.
+func (c Config) LaneQueue(tasks []Task, scores map[string]Score) []Item {
+	return c.rank(tasks, scores, false, true)
+}
+
+func (c Config) rank(tasks []Task, scores map[string]Score, all, lane bool) []Item {
 	done, wanted := map[string]bool{}, map[string]int{}
 	for _, t := range tasks {
 		if t.Status == "done" || (t.Kind == "q" && t.Status == "answered") {
@@ -107,7 +118,7 @@ func (c Config) Rank(tasks []Task, scores map[string]Score, all bool) []Item {
 	var out []Item
 	for _, t := range tasks {
 		open := t.Status == "todo" || t.Status == "inbox" || (t.Status == "doing" && t.Assignee == c.Assignee)
-		if t.Kind != "task" || !open || !slices.Contains(t.Tags, c.Tag) {
+		if t.Kind != "task" || !open || !slices.Contains(t.Tags, c.Tag) || c.Wrapi.takes(t) != lane {
 			continue
 		}
 		if !all && slices.ContainsFunc(t.Deps, func(d string) bool { return !done[d] }) {

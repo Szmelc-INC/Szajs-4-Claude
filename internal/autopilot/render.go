@@ -107,11 +107,39 @@ func Render(s ui.Styles, c Config, v View, n int) string {
 		}
 		b.WriteString("  " + RenderQueued(s, q) + "\n")
 	}
+	if v.Lane != nil {
+		b.WriteString(RenderLane(s, *v.Lane, n))
+	}
 	if len(v.Log) > 0 {
 		b.WriteString("\n" + s.Header.Render("Log") + "\n")
 		for _, l := range v.Log {
 			b.WriteString("  " + RenderLog(s, l) + "\n")
 		}
+	}
+	return b.String()
+}
+
+// RenderLane is the WrAPI lane: its runs and queue.
+func RenderLane(s ui.Styles, l LaneView, n int) string {
+	var b strings.Builder
+	state := s.Accent.Render("on")
+	switch {
+	case !l.Enabled:
+		state = s.Danger.Render("no wrapi backend")
+	case l.Stopped:
+		state = s.Danger.Render("stopped")
+	}
+	fmt.Fprintf(&b, "\n%s %s %s\n", s.Header.Render("WrAPI lane"), state,
+		s.Dim.Render(fmt.Sprintf("(%d/%d runs, queue %d)", len(l.Runs), l.Max, len(l.Queue))))
+	for _, r := range l.Runs {
+		fmt.Fprintf(&b, "  %s  %3d min  try %d  %-12s %s\n", s.Accent.Render(fmt.Sprintf("%-7s", r.ID)), r.Minutes, r.Attempt, r.Driver, r.Title)
+	}
+	for i, q := range l.Queue {
+		if i == n {
+			b.WriteString(s.Dim.Render(fmt.Sprintf("  … %d more", len(l.Queue)-n)) + "\n")
+			break
+		}
+		b.WriteString("  " + RenderQueued(s, q) + "\n")
 	}
 	return b.String()
 }

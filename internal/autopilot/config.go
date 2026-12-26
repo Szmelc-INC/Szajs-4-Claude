@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,6 +71,27 @@ type Config struct {
 	Models     Models   `json:"models"`
 	Limits     Limits   `json:"limits"`
 	Commands   Commands `json:"commands"`
+	Wrapi      Wrapi    `json:"wrapi_lane"`
+}
+
+// Wrapi is the WrAPI lane: queue tasks with one of Tags (and the roles in
+// Roles) run as sandboxed `wrapi agent` runs instead of Claude workers. Its
+// cap is its own; the Claude budget does not limit it. See wrapi.go.
+type Wrapi struct {
+	Enabled  bool     `json:"enabled"`
+	Tags     []string `json:"tags"`     // exact tags that route a queue task to the lane (never "wrapi": WrAPI dev work)
+	Roles    []string `json:"roles"`    // roles that run on the lane (only "review")
+	Cmd      string   `json:"cmd"`      // wrapi CLI
+	Driver   string   `json:"driver"`   // first attempt; retries take the best ranked driver not used yet
+	Steps    int      `json:"steps"`    // --steps (0 = no limit)
+	Timeout  string   `json:"timeout"`  // --timeout of one run
+	Patience string   `json:"patience"` // --patience: wait for sites that refuse or are down
+	Max      int      `json:"max"`      // concurrent lane runs; `autopilot wrapi max N` overrides
+	Attempts int      `json:"attempts"` // runs before a task is handed to the Claude lane
+	MinScore float64  `json:"min_score"`
+	Assignee string   `json:"assignee"`
+	OutDir   string   `json:"out_dir"`      // fresh run dirs: <out_dir>/<ID>/<attempt>-<epoch>/
+	Worktree string   `json:"worktree_dir"` // repo tasks: <worktree_dir>/<ID>-<attempt>
 }
 
 func home() string { h, _ := os.UserHomeDir(); return h }
@@ -109,6 +131,11 @@ func DefaultConfig() Config {
 			TrickleHold5: 0.995, TrickleKill5: 0.999, ResumeBelow5: 0.5, Pause5: 0.97, B5: 0.0054,
 			RankWaitMin: 30, CuratorEveryS: 600, RegulateEveryS: 1800, Land5: 0.95, Band5: 0.05, ReviewEveryS: 86400, MaxAttempts: 4, RuntimeMax: "4h", Nice: 5},
 		Commands: Commands{Tasks: "sz", Budget: "claude-budget", Launcher: "centrala", Notify: "dc-notify"},
+		Wrapi: Wrapi{Enabled: true, Tags: []string{"research", "chore", "chores", "via-wrapi"}, Roles: []string{RoleReview},
+			Cmd: "wrapi", Driver: "pool", Steps: 0, Timeout: "1h", Patience: "10m", Max: 4, Attempts: 3, MinScore: 60,
+			Assignee: "wrapi",
+			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "wrapi-lane", "out"),
+			Worktree: filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "wrapi-lane", "wt")},
 	}
 }
 
@@ -126,6 +153,7 @@ func LoadConfig(path string) (Config, error) {
 		}
 	}
 	c.StateDir, c.PromptDir = expand(c.StateDir), expand(c.PromptDir)
+	c.Wrapi.OutDir, c.Wrapi.Worktree = expand(c.Wrapi.OutDir), expand(c.Wrapi.Worktree)
 	if err := c.env(os.Getenv); err != nil {
 		return c, err
 	}
@@ -182,6 +210,9 @@ func (c Config) check() error {
 	case l.MaxAttempts < 1:
 		return errors.New("autopilot config: max_attempts must be >= 1")
 	}
+	if err := c.Wrapi.check(); err != nil {
+		return err
+	}
 	if l.RatioUntil != "" {
 		if _, err := time.ParseInLocation(time.DateOnly, l.RatioUntil, time.Local); err != nil {
 			return fmt.Errorf("autopilot config: ratio_until: %w", err)
@@ -205,3 +236,30 @@ func (c Config) BudgetEnv(now time.Time) []string {
 }
 
 func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+func (w Wrapi) check() error {
+	if !w.Enabled {
+		return nil
+	}
+	for _, d := range []string{w.Timeout, w.Patience} {
+		if _, err := time.ParseDuration(d); err != nil {
+			return fmt.Errorf("autopilot config: wrapi_lane timeout/patience: %w", err)
+		}
+	}
+	switch {
+	case w.Cmd == "" || w.Driver == "" || w.Assignee == "":
+		return errors.New("autopilot config: wrapi_lane cmd, driver and assignee must be set")
+	case !filepath.IsAbs(w.OutDir) || !filepath.IsAbs(w.Worktree):
+		return errors.New("autopilot config: wrapi_lane out_dir and worktree_dir must be absolute")
+	case slices.Contains(w.Tags, "wrapi"):
+		return errors.New(`autopilot config: wrapi_lane tags: "wrapi" marks WrAPI development work, which stays with Claude`)
+	case w.Max < 0 || w.Attempts < 1 || w.Steps < 0:
+		return errors.New("autopilot config: wrapi_lane max >= 0, attempts >= 1, steps >= 0")
+	}
+	for _, r := range w.Roles {
+		if r != RoleReview {
+			return fmt.Errorf("autopilot config: wrapi_lane roles: %q can't run on the lane (only %q)", r, RoleReview)
+		}
+	}
+	return nil
+}
