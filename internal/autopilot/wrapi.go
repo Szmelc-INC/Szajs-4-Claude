@@ -184,6 +184,8 @@ func (e *Engine) laneTick(ctx context.Context, tasks []Task) {
 		_ = e.St.Touch("review.last")
 		if rows, err = e.laneStart(ctx, rows, Task{ID: RoleReview, Title: "daily review"}, tasks, 1, e.Cfg.Wrapi.Driver); err == nil {
 			slots--
+		} else {
+			_ = e.St.Remove("review.last") // retry on the next tick, on Claude if the lane stops
 		}
 	}
 	for _, it := range e.Cfg.LaneQueue(tasks, e.St.scores()) {
@@ -197,9 +199,10 @@ func (e *Engine) laneTick(ctx context.Context, tasks []Task) {
 		if c := cycle(rows, it.ID); len(c) > 0 {
 			attempt = c[len(c)-1].Attempt + 1
 		}
-		if rows, err = e.laneStart(ctx, rows, it.Task, tasks, attempt, e.Cfg.Wrapi.Driver); err == nil {
-			slots--
+		if rows, err = e.laneStart(ctx, rows, it.Task, tasks, attempt, e.Cfg.Wrapi.Driver); err != nil {
+			break // one failure per tick: a short WrAPI outage must not stop the lane at once
 		}
+		slots--
 	}
 	if err := e.saveRuns(rows); err != nil {
 		e.St.Log("wrapi runs.tsv FAILED: %v", err)
@@ -228,7 +231,9 @@ func (e *Engine) laneStart(ctx context.Context, rows []laneRun, t Task, tasks []
 					ws.Dir += fmt.Sprintf("-%d", now.Unix())
 				}
 			}
-			brief, err = e.Cfg.Prompt("wrapi", PromptData{ID: t.ID, Title: t.Title, Body: body, Repo: repo != ""})
+			h := home() // no private paths to a web site
+			brief, err = e.Cfg.Prompt("wrapi", PromptData{ID: t.ID, Title: strings.ReplaceAll(t.Title, h, "~"),
+				Body: strings.ReplaceAll(body, h, "~"), Repo: repo != ""})
 		}
 	}
 	run := ""
@@ -301,6 +306,11 @@ func (e *Engine) reconcile(ctx context.Context, rows []laneRun, tasks []Task) ([
 
 func (r laneRun) driverOf(x WrapiRun) string { return cmp.Or(x.Driver, r.Driver) }
 
+// owned: the lane still holds the task (nobody dropped, finished or took it meanwhile).
+func (e *Engine) owned(t Task) bool {
+	return t.Status == "doing" && t.Assignee == e.Cfg.Wrapi.Assignee
+}
+
 func (e *Engine) laneDone(ctx context.Context, r laneRun, x WrapiRun, t Task) laneRun {
 	r.Status = "done"
 	drv := r.driverOf(x)
@@ -327,6 +337,10 @@ func (e *Engine) laneDone(ctx context.Context, r laneRun, x WrapiRun, t Task) la
 		return r
 	}
 	where := "out: " + r.Dir
+	if !e.owned(t) {
+		_ = e.Tasks.Log(ctx, r.Task, fmt.Sprintf("wrapi %s done on %s, but the task changed meanwhile (%s): left as is — %s", r.Run, drv, cmp.Or(t.Status, "gone"), where))
+		return r
+	}
 	tags := []string{e.Cfg.Tag, TagVerify, TagWrapiDone}
 	if r.Branch != "" {
 		where = fmt.Sprintf("worktree: %s (branch %s, uncommitted: git -C %s diff)", r.Dir, r.Branch, r.Dir)
@@ -355,8 +369,9 @@ func (e *Engine) laneFail(ctx context.Context, rows []laneRun, i int, x WrapiRun
 	}
 	why := clip(cmp.Or(x.Text, x.Status), 200)
 	e.St.Log("wrapi %s %s run=%s driver=%s attempt=%d: %s", rows[i].Status, r.Task, r.Run, drv, r.Attempt, why)
-	if t.ID == "" {
-		t = Task{ID: r.Task, Title: r.Task}
+	if r.Task != RoleReview && !e.owned(t) {
+		_ = e.Tasks.Log(ctx, r.Task, fmt.Sprintf("wrapi %s failed on %s (%s); the task changed meanwhile (%s): no retry", r.Run, drv, why, cmp.Or(t.Status, "gone")))
+		return rows
 	}
 	if next <= e.Cfg.Wrapi.Attempts && !e.St.Has("wrapi/stopped") {
 		var used []string

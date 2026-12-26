@@ -83,6 +83,7 @@ func (n *recNotify) Notify(_ context.Context, _, title string, _ ...string) erro
 func laneEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnits, *recTasks, *fakeWrapi) {
 	t.Helper()
 	e, u := engine(t, p)
+	e.Cfg.Wrapi.Enabled = true
 	e.Cfg.Wrapi.OutDir, e.Cfg.Wrapi.Worktree = t.TempDir(), t.TempDir()
 	rt := &recTasks{tasks: tasks, shows: map[string]string{}}
 	w := &fakeWrapi{logs: map[string][]string{}}
@@ -92,23 +93,23 @@ func laneEngine(t *testing.T, p plan.Result, tasks ...Task) (*Engine, *fakeUnits
 
 func TestLaneConfigDefaults(t *testing.T) {
 	w := DefaultConfig().Wrapi
-	if !w.Enabled || w.Max != 4 || w.Attempts != 3 || w.Driver != "pool" || w.Timeout != "1h" || w.Patience != "10m" ||
+	if w.Enabled || w.Max != 4 || w.Attempts != 3 || w.Driver != "pool" || w.Timeout != "1h" || w.Patience != "10m" ||
 		w.Steps != 0 || !slices.Equal(w.Tags, []string{"research", "chore", "chores", "via-wrapi"}) ||
 		!slices.Equal(w.Roles, []string{RoleReview}) || w.Assignee != "wrapi" {
 		t.Fatalf("defaults: %+v", w)
 	}
 	dir := t.TempDir()
 	f := filepath.Join(dir, "autopilot.json")
-	_ = os.WriteFile(f, []byte(`{"wrapi_lane": {"max": 2, "driver": "mercury"}}`), 0o644)
+	_ = os.WriteFile(f, []byte(`{"wrapi_lane": {"enabled": true, "max": 2, "driver": "mercury"}}`), 0o644)
 	c, err := LoadConfig(f)
 	if err != nil || c.Wrapi.Max != 2 || c.Wrapi.Driver != "mercury" || c.Wrapi.Attempts != 3 || len(c.Wrapi.Tags) != 4 {
 		t.Fatalf("partial file: %+v %v", c.Wrapi, err)
 	}
 	for bad, want := range map[string]string{
-		`{"wrapi_lane": {"tags": ["research", "wrapi"]}}`: "WrAPI development",
-		`{"wrapi_lane": {"roles": ["curator"]}}`:          "can't run on the lane",
-		`{"wrapi_lane": {"timeout": "soon"}}`:             "timeout",
-		`{"wrapi_lane": {"out_dir": "rel/dir"}}`:          "absolute",
+		`{"wrapi_lane": {"enabled": true, "tags": ["research", "wrapi"]}}`: "WrAPI development",
+		`{"wrapi_lane": {"enabled": true, "roles": ["curator"]}}`:          "can't run on the lane",
+		`{"wrapi_lane": {"enabled": true, "timeout": "soon"}}`:             "timeout",
+		`{"wrapi_lane": {"enabled": true, "out_dir": "rel/dir"}}`:          "absolute",
 	} {
 		_ = os.WriteFile(f, []byte(bad), 0o644)
 		if _, err := LoadConfig(f); err == nil || !strings.Contains(err.Error(), want) {
@@ -123,6 +124,7 @@ func TestLaneConfigDefaults(t *testing.T) {
 
 func TestLaneQueueSplit(t *testing.T) {
 	c := DefaultConfig()
+	c.Wrapi.Enabled = true
 	priv := task("T-0004", "todo", "P1", "autopilot research")
 	priv.Vis = "private"
 	person := task("T-0005", "todo", "P1", "autopilot chore")
@@ -164,7 +166,8 @@ func TestLaneSpawnDuringHold(t *testing.T) {
 		tasks = append(tasks, task(fmt.Sprintf("T-%04d", i), "todo", "P1", "autopilot research"))
 	}
 	e, u, rt, w := laneEngine(t, at("HIGH", 4, 0.98, 0.5), tasks...)
-	rt.shows["T-0001"] = "---\nid: T-0001\n---\nFind the five best papers on X.\nrepo: ~/code/secret-place\nverify: list has 5 items\n\n## Log\n- 2026-12-26 13:37 sernik: private note"
+	rt.shows["T-0001"] = "---\nid: T-0001\n---\nFind the five best papers on X.\nrepo: ~/code/secret-place\nverify: list has 5 items\nnotes in " +
+		home() + "/notes\n\n## Log\n- 2026-12-26 13:37 sernik: private note"
 	if err := e.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +179,8 @@ func TestLaneSpawnDuringHold(t *testing.T) {
 		t.Errorf("start %+v", s)
 	}
 	if !strings.Contains(s.Brief, "Find the five best papers") || !strings.Contains(s.Brief, "verify: list has 5 items") ||
-		strings.Contains(s.Brief, "secret-place") || strings.Contains(s.Brief, "private note") || !strings.Contains(s.Brief, "DONE:") {
+		strings.Contains(s.Brief, "secret-place") || strings.Contains(s.Brief, "private note") || !strings.Contains(s.Brief, "DONE:") ||
+		strings.Contains(s.Brief, home()) || !strings.Contains(s.Brief, "notes in ~/notes") {
 		t.Errorf("brief:\n%s", s.Brief)
 	}
 	ws := w.prepared[0]
@@ -297,13 +301,19 @@ func TestLaneFastFailuresStopLane(t *testing.T) {
 	e.Notify = n
 	w.startErr = errors.New("wrapi: connection refused")
 	_ = e.St.Put("rank.for", time.Now().Unix()+200*60)
-	if err := e.Tick(context.Background()); err != nil {
-		t.Fatal(err)
+	for i := range 3 { // one failure per tick: one bad minute does not stop the lane
+		if err := e.Tick(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.St.Int("wrapi/fastfail", 0); got != int64(i+1) {
+			t.Fatalf("tick %d: fastfail %d", i, got)
+		}
+		u.running = nil
 	}
 	if !e.St.Has("wrapi/stopped") || len(n.titles) != 1 || e.St.Has("stopped") {
 		t.Fatalf("lane stopped=%v autopilot stopped=%v notes %v", e.St.Has("wrapi/stopped"), e.St.Has("stopped"), n.titles)
 	}
-	if len(u.jobs) != 1 || u.jobs[0].ID != "T-0004" {
+	if len(u.jobs) == 0 || u.jobs[0].ID != "T-0004" {
 		t.Errorf("the Claude lane goes on: %+v", u.jobs)
 	}
 	for _, s := range rt.sets {
@@ -370,6 +380,19 @@ func TestReviewOnLane(t *testing.T) {
 		!strings.Contains(w.starts[0].Brief, "tasks.sz") {
 		t.Errorf("review inputs: %v", files["tasks.json"])
 	}
+	// a failed start does not eat the day's review
+	w2 := *w
+	w2.startErr = errors.New("down")
+	e.Wrapi = &w2
+	_ = e.St.Remove("review.last")
+	_ = e.saveRuns(nil)
+	e.laneTick(context.Background(), rt.tasks)
+	if e.St.Has("review.last") {
+		t.Error("review.last kept after a failed start")
+	}
+	e.Wrapi = w
+	_ = e.St.Remove("wrapi/fastfail")
+	_ = e.saveRuns(rows0(t, e, w))
 	// done → a verify task for Claude, nothing applied
 	rows := e.laneRuns()
 	w.runs = []WrapiRun{{ID: rows[0].Run, Status: "done", Driver: "mercury"}}
@@ -432,7 +455,7 @@ func TestCLIWrapiStartArgs(t *testing.T) {
 	dir := t.TempDir()
 	argv := filepath.Join(dir, "argv")
 	bin := filepath.Join(dir, "wrapi")
-	_ = os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+argv+"\necho '{\"id\":\"agent-1\",\"unit\":\"wrapi-agent-1\"}'\n"), 0o755)
+	_ = os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+argv+"\ncat > "+argv+".in\necho '{\"id\":\"agent-1\",\"unit\":\"wrapi-agent-1\"}'\n"), 0o755)
 	id, err := CLIWrapi{Cmd: bin}.Start(context.Background(), WrapiStart{Dir: "/x", Driver: "pool", Brief: "$HOME do it", Timeout: "1h", Patience: "10m"})
 	if err != nil || id != "agent-1" {
 		t.Fatalf("%q %v", id, err)
@@ -440,8 +463,34 @@ func TestCLIWrapiStartArgs(t *testing.T) {
 	b, _ := os.ReadFile(argv)
 	got := strings.Split(strings.TrimSpace(string(b)), "\n")
 	want := []string{"agent", "start", "--json", "--no-color", "--steps", "0", "--timeout", "1h", "--patience", "10m",
-		"--driver", "pool", "--C", "/x", "--", "$HOME do it"}
-	if !slices.Equal(got, want) {
+		"--driver", "pool", "-C", "/x", "-"}
+	if !slices.Equal(got, want) || slices.Contains(got, "--") || slices.Contains(got, "--net") {
 		t.Errorf("argv %q", got)
+	}
+	if in, _ := os.ReadFile(argv + ".in"); string(in) != "$HOME do it" {
+		t.Errorf("stdin %q", in)
+	}
+}
+
+// rows0 is the review run of TestReviewOnLane again (it was cleared for the failed-start check).
+func rows0(t *testing.T, e *Engine, w *fakeWrapi) []laneRun {
+	t.Helper()
+	return []laneRun{{Task: RoleReview, Run: "run-1", Driver: "pool", Attempt: 1, Started: time.Now().Unix(), Status: "active", Dir: w.prepared[0].Dir}}
+}
+
+// A task dropped or finished while its run went on is left alone.
+func TestLaneLeavesChangedTasks(t *testing.T) {
+	e, _, rt, w := laneEngine(t, plan.Result{}, task("T-0001", "dropped", "P1", "autopilot research"),
+		task("T-0002", "done", "P1", "autopilot chore"))
+	old := time.Now().Add(-20 * time.Minute).Unix()
+	seedRun(t, e, laneRun{Task: "T-0001", Run: "r1", Driver: "pool", Attempt: 1, Started: old, Status: "active", Dir: "/o/1"},
+		laneRun{Task: "T-0002", Run: "r2", Driver: "pool", Attempt: 1, Started: old, Status: "active", Dir: "/o/2"})
+	w.runs = []WrapiRun{{ID: "r1", Status: "done"}, {ID: "r2", Status: "failed"}}
+	e.laneTick(context.Background(), rt.tasks)
+	if len(rt.sets) != 0 || len(w.starts) != 0 || len(rt.logs) != 2 {
+		t.Fatalf("sets %v starts %d logs %v", rt.sets, len(w.starts), rt.logs)
+	}
+	if rows := e.laneRuns(); rows[0].Status != "done" || rows[1].Status != "failed" {
+		t.Errorf("rows %+v", rows)
 	}
 }

@@ -122,7 +122,8 @@ you write your own.
 Research and chores don't need Claude. Queue tasks (tag `autopilot`) that also carry one of `wrapi_lane.tags`
 (exact match; default `research`, `chore`, `chores`, `via-wrapi`) and the roles in `wrapi_lane.roles` (default the
 daily `review`) run as [WrAPI](https://github.com/Szmelc-INC/WrAPI) agent runs on free web AIs. The tag `wrapi` is not a
-lane tag (the config refuses it): it marks WrAPI development work, which stays with Claude. Private items (`visibility:
+lane tag (the config refuses it): it marks WrAPI development work, which stays with Claude. The lane is opt-in (default
+`"enabled": false`); with it on, every other field below is the default. Private items (`visibility:
 private`, tag `private`, 🔒 in the title) and tasks assigned to a person never go to the lane.
 
 ```json
@@ -136,7 +137,8 @@ WrAPI agents are less trusted than Claude, so the lane isolates them and never l
 
 - **Fresh dir per run**: `<out_dir>/<ID>/<attempt>-<epoch>/`, new and empty. A task whose body has a `repo: PATH` line
   gets a new worktree `<worktree_dir>/<ID>-<attempt>` on branch `wrapi/<ID>-<attempt>` from `origin/main` instead.
-- `wrapi agent start --json --steps 0 --timeout 1h --patience 10m --driver D -C DIR -- BRIEF`: never `--net`, `--ro`
+- `wrapi agent start --json --steps 0 --timeout 1h --patience 10m --driver D -C DIR -` with the brief on stdin (a `--`
+  in the argv would make `wrapi agent` run in the foreground with the flags as task text): never `--net`, `--ro`
   or `--runner`, so the run stays in WrAPI's bubblewrap sandbox (only DIR writable, no network, no home, `.git`
   read-only). The brief is the [`wrapi`](../internal/autopilot/prompts/wrapi.md) template: title and body of the
   task without its header, log and `repo:` line; results as files, a VERIFY.md for the task's check, `DONE: …` last.

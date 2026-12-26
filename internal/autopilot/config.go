@@ -131,7 +131,8 @@ func DefaultConfig() Config {
 			TrickleHold5: 0.995, TrickleKill5: 0.999, ResumeBelow5: 0.5, Pause5: 0.97, B5: 0.0054,
 			RankWaitMin: 30, CuratorEveryS: 600, RegulateEveryS: 1800, Land5: 0.95, Band5: 0.05, ReviewEveryS: 86400, MaxAttempts: 4, RuntimeMax: "4h", Nice: 5},
 		Commands: Commands{Tasks: "sz", Budget: "claude-budget", Launcher: "centrala", Notify: "dc-notify"},
-		Wrapi: Wrapi{Enabled: true, Tags: []string{"research", "chore", "chores", "via-wrapi"}, Roles: []string{RoleReview},
+		// The WrAPI lane is opt-in: "wrapi_lane": {"enabled": true}.
+		Wrapi: Wrapi{Enabled: false, Tags: []string{"research", "chore", "chores", "via-wrapi"}, Roles: []string{RoleReview},
 			Cmd: "wrapi", Driver: "pool", Steps: 0, Timeout: "1h", Patience: "10m", Max: 4, Attempts: 3, MinScore: 60,
 			Assignee: "wrapi",
 			OutDir:   filepath.Join(xdg("XDG_DATA_HOME", ".local", "share"), "agentic", "wrapi-lane", "out"),

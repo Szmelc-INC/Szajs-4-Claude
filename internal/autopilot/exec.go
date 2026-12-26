@@ -18,9 +18,15 @@ import (
 
 // run executes a command; a failure carries the last line of its stderr.
 func run(ctx context.Context, env []string, name string, args ...string) ([]byte, error) {
+	return runIn(ctx, nil, env, name, args...)
+}
+
+// runIn is run with stdin.
+func runIn(ctx context.Context, stdin io.Reader, env []string, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	c := exec.CommandContext(ctx, name, args...)
+	c.Stdin = stdin
 	if env != nil {
 		c.Env = append(os.Environ(), env...)
 	}
@@ -228,7 +234,11 @@ func (e *Engine) UsePath() {
 
 // CLIWrapi is WrapiAgents over the `wrapi` CLI:
 //
-//	wrapi agent start --json --steps N --timeout T --patience P --driver D -C DIR -- BRIEF → {"id": …}
+//	wrapi agent start --json --steps N --timeout T --patience P --driver D -C DIR - <BRIEF → {"id": …}
+//
+// The brief goes on stdin: with a `--` in its argv `wrapi agent` runs in the
+// foreground and takes the flags as task text.
+//
 //	wrapi agent ps --json · wrapi agent log RUN -n N · wrapi drivers --rank --json
 //
 // Never --net, --ro or --runner: the run stays in WrAPI's sandbox with only DIR writable.
@@ -264,8 +274,8 @@ func (w CLIWrapi) Prepare(ctx context.Context, ws Workspace) error {
 
 // Start implements WrapiAgents.
 func (w CLIWrapi) Start(ctx context.Context, s WrapiStart) (string, error) {
-	b, err := run(ctx, nil, w.Cmd, "agent", "start", "--json", "--no-color", "--steps", strconv.Itoa(s.Steps),
-		"--timeout", s.Timeout, "--patience", s.Patience, "--driver", s.Driver, "--C", s.Dir, "--", s.Brief)
+	b, err := runIn(ctx, strings.NewReader(s.Brief), nil, w.Cmd, "agent", "start", "--json", "--no-color", "--steps", strconv.Itoa(s.Steps),
+		"--timeout", s.Timeout, "--patience", s.Patience, "--driver", s.Driver, "-C", s.Dir, "-")
 	if err != nil {
 		return "", err
 	}
