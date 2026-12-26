@@ -1,0 +1,19 @@
+{
+  "name": "szmelc-identity",
+  "version": "1.0.0",
+  "description": "Who a Szmelc agent is: SOUL.md and MORALITY.md at the start of every session (Skajnet), the rest of the identity pack and the WRAPI tools as skills.",
+  "license": "MIT",
+  "keywords": [
+    "szmelc",
+    "skajnet",
+    "identity",
+    "soul",
+    "morality",
+    "wrapi"
+  ],
+  "author": {
+    "name": "Szmelc-INC"
+  },
+  "homepage": "https://github.com/Szmelc-INC/Agentic-101/blob/main/harnesses/claude-code/plugins/szmelc-identity/README.md",
+  "repository": "https://github.com/Szmelc-INC/Agentic-101"
+}
