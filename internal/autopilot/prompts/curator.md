@@ -6,6 +6,9 @@ Tag (`sz set ID tags=<existing>,{{.Tag}}`) or create 10–16 items that one unat
 WITHOUT the owner's input, and without deleting data, force-push, visibility changes, publishing or messaging people,
 spending money, sudo/pkexec, rebooting or restarting services. Skip private items and anything assigned to a person.
 Too big → split into concrete subtasks (`sz add task "…" -t {{.Tag}} -p P1|P2 -b "<goal, done-criteria>"`).
+Lanes: tag web research `research` and mechanical bookkeeping (lists, summaries, inventories, doc sweeps without a
+push) `chore`: they run on free WrAPI agents in a sandbox (no network, no owner files, no push) and Claude only verifies
+them. Never tag `wrapi` for that (it marks WrAPI development work). Repo tasks for the lane name `repo: <path>` in the body.
 Unsure whether eligible → do not tag; add a closed question (`sz add q "…" -t {{.Tag}}`).
 If nothing is eligible, add no tags and write one `sz add note "autopilot: queue empty, why …" -t {{.Tag}}`.
 Final answer: ≤8 lines listing what you tagged or added.

@@ -41,6 +41,11 @@ type fakeTasks []Task
 func (f fakeTasks) List(context.Context) ([]Task, error)                { return f, nil }
 func (f fakeTasks) Set(context.Context, string, []string, string) error { return nil }
 func (f fakeTasks) LastLog(_ context.Context, id string) string         { return "last log of " + id }
+func (f fakeTasks) Show(_ context.Context, id string) (string, error)   { return "", nil }
+func (f fakeTasks) Log(context.Context, string, string) error           { return nil }
+func (f fakeTasks) Add(context.Context, string, string, string, []string, string) (string, error) {
+	return "T-9999", nil
+}
 
 type fakeBudget plan.Result
 
@@ -144,6 +149,7 @@ func TestBrokenPromptDoesNotSpawn(t *testing.T) {
 func TestDryRunChangesNothing(t *testing.T) {
 	e, u := engine(t, at("HIGH", 2, 0.1, 0.5), task("T-0001", "todo", "P1", "autopilot"))
 	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "runs"))
+	_ = os.Remove(filepath.Join(e.Cfg.StateDir, "wrapi"))
 	var out bytes.Buffer
 	e.DryRun(&out)
 	if err := e.Tick(context.Background()); err != nil {

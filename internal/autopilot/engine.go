@@ -18,6 +18,7 @@ type Engine struct {
 	Budget Budget
 	Units  Units
 	Notify Notifier
+	Wrapi  WrapiAgents         // the WrAPI lane; nil = off
 	Env    func(string) string // AP_MODE and AP_MAX beat the state files
 }
 
@@ -235,17 +236,23 @@ func (e *Engine) Tick(ctx context.Context) error {
 	if e.St.Has("stopped") {
 		return nil
 	}
-	p, err := e.plan(ctx, true)
-	if err != nil {
+	// The WrAPI lane first: the Claude budget below (plan, guard, ranker gate, drain) does not limit it.
+	var tasks []Task
+	listed := false
+	if e.laneOn() && !e.St.Has("wrapi/stopped") {
+		listed = true
+		if tasks, err = e.listTasks(ctx); err == nil {
+			e.laneTick(ctx, tasks)
+			tasks, err = e.Tasks.List(ctx)
+		}
+	}
+	p, perr := e.plan(ctx, true)
+	if perr != nil {
 		e.St.Log("plan failed")
 		return nil // the next tick tries again
 	}
-	tasks, err := e.Tasks.List(ctx)
-	if err != nil {
-		e.St.Log("task list failed: %v", err) // the guard below must still run
-	}
-	if e.unblockAnswered(ctx, tasks) {
-		tasks, err = e.Tasks.List(ctx)
+	if !listed {
+		tasks, err = e.listTasks(ctx)
 	}
 	agents := p.Agents
 	if !strings.HasPrefix(p.Src, "live") {
@@ -275,10 +282,13 @@ func (e *Engine) Tick(ctx context.Context) error {
 	}
 
 	// Daily review: its own slot, so a full pool can't starve it; the guard above still applies.
-	if every := time.Duration(e.Cfg.Limits.ReviewEveryS) * time.Second; every > 0 && err == nil &&
+	// On the WrAPI lane (wrapi_lane.roles) it runs there; here only when the lane is off, paused or failed it.
+	if every := time.Duration(e.Cfg.Limits.ReviewEveryS) * time.Second; every > 0 && err == nil && !e.reviewOnLane() &&
 		!e.alive(ctx, RoleReview) && now.Sub(e.St.ModTime("review.last")) > every {
 		_ = e.St.Touch("review.last")
-		e.spawnRole(ctx, RoleReview)
+		if e.spawnRole(ctx, RoleReview) {
+			_ = e.St.Remove("wrapi/review.claude")
+		}
 	}
 	slots := min(agents, e.MaxWorkers()) - len(running)
 	line := fmt.Sprintf("%s agents=%d %s slots=%d", head, agents, usage, slots)
@@ -299,13 +309,16 @@ func (e *Engine) Tick(ctx context.Context) error {
 				fmt.Sprintf("autopilot: %d runs without finishing, needs a look", e.Cfg.Limits.MaxAttempts))
 			continue
 		}
-		eff := effort
+		eff, m := effort, live
+		if slices.Contains(t.Tags, TagVerify) && !slices.Contains(t.Tags, TagVerifyDiff) {
+			eff, m = "low", "ECO" // checking a WrAPI result that is not a diff: keep it cheap
+		}
 		if o := e.St.Get("runs/" + t.ID + ".effort"); o != "" {
 			eff = o // escalation wins
 		}
 		_ = e.Tasks.Set(ctx, t.ID, []string{"status=doing", "assignee=" + e.Cfg.Assignee},
-			fmt.Sprintf("autopilot claim (%s/%s)", live, eff))
-		e.spawn(ctx, t.ID, "worker", PromptData{Mode: live, Model: e.Cfg.modelFor(live, eff), Effort: eff})
+			fmt.Sprintf("autopilot claim (%s/%s)", m, eff))
+		e.spawn(ctx, t.ID, "worker", PromptData{Mode: m, Model: e.Cfg.modelFor(m, eff), Effort: eff})
 		slots--
 	}
 	// Free slots left = nothing spawnable → let the curator fill the queue.
@@ -315,6 +328,18 @@ func (e *Engine) Tick(ctx context.Context) error {
 		e.spawnRole(ctx, RoleCurator)
 	}
 	return nil
+}
+
+// listTasks lists the tasks after moving the answered blocked ones back to todo.
+func (e *Engine) listTasks(ctx context.Context) ([]Task, error) {
+	tasks, err := e.Tasks.List(ctx)
+	if err != nil {
+		e.St.Log("task list failed: %v", err) // the guard must still run
+	}
+	if e.unblockAnswered(ctx, tasks) {
+		tasks, err = e.Tasks.List(ctx)
+	}
+	return tasks, err
 }
 
 func (e *Engine) unblockAnswered(ctx context.Context, tasks []Task) bool {

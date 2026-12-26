@@ -27,6 +27,11 @@ func (u *apUnits) Kick(context.Context) error                        { u.kicked+
 func (*apUnits) Disable(context.Context) error                       { return nil }
 func (*apUnits) Set(context.Context, string, []string, string) error { return nil }
 func (*apUnits) LastLog(context.Context, string) string              { return "step two" }
+func (*apUnits) Show(context.Context, string) (string, error)        { return "", nil }
+func (*apUnits) Log(context.Context, string, string) error           { return nil }
+func (*apUnits) Add(context.Context, string, string, string, []string, string) (string, error) {
+	return "", nil
+}
 func (*apUnits) Plan(context.Context, bool) (plan.Result, error) {
 	return plan.Result{Tier: "HIGH", Agents: 2, U5: 0.25, U7: 0.5, M5: 90, Src: "live"}, nil
 }

@@ -10,5 +10,6 @@ AUTOPILOT DAILY REVIEW — unattended, nobody answers prompts. Medium effort, ai
 4. Plan the next 7 days: update the close-ended goals in `~/.centrala/GOALS.md` (in place, <40 lines, tmp + mv), then add or
    tag 5–12 concrete next tasks (`-t {{.Tag}}`) that one worker can finish without a human; mark dependencies (`deps=`).
    Same eligibility rules as the curator: no deleting data, force-push, visibility changes, publishing, messaging people,
-   spending money, sudo/pkexec, reboots. Questions for the owner: closed ones (`sz add q "…" -t {{.Tag}}`, TAK/NIE or options).
+   spending money, sudo/pkexec, reboots. Tag research and mechanical bookkeeping tasks `research` / `chore` (WrAPI lane,
+   Claude only verifies; never `wrapi`, that marks WrAPI dev work). Spot-check one or two `via-wrapi-done` tasks. Questions for the owner: closed ones (`sz add q "…" -t {{.Tag}}`, TAK/NIE or options).
 5. Final answer ≤10 lines: what you verified, reopened, fixed, added; the 7d plan in 3 bullets.

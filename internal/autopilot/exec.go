@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -17,9 +18,15 @@ import (
 
 // run executes a command; a failure carries the last line of its stderr.
 func run(ctx context.Context, env []string, name string, args ...string) ([]byte, error) {
+	return runIn(ctx, nil, env, name, args...)
+}
+
+// runIn is run with stdin.
+func runIn(ctx context.Context, stdin io.Reader, env []string, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	c := exec.CommandContext(ctx, name, args...)
+	c.Stdin = stdin
 	if env != nil {
 		c.Env = append(os.Environ(), env...)
 	}
@@ -75,6 +82,24 @@ func (t SzTasks) LastLog(ctx context.Context, id string) string {
 		}
 	}
 	return last
+}
+
+// Show implements TaskSource.
+func (t SzTasks) Show(ctx context.Context, id string) (string, error) {
+	b, err := run(ctx, nil, t.Cmd, "show", id)
+	return string(b), err
+}
+
+// Log implements TaskSource.
+func (t SzTasks) Log(ctx context.Context, id, msg string) error {
+	_, err := run(ctx, []string{"SZ_BY=" + t.By}, t.Cmd, "log", id, msg)
+	return err
+}
+
+// Add implements TaskSource: `sz add KIND TITLE -p PRIO -t TAGS -b BODY` prints the new id.
+func (t SzTasks) Add(ctx context.Context, kind, title, prio string, tags []string, body string) (string, error) {
+	b, err := run(ctx, []string{"SZ_BY=" + t.By}, t.Cmd, "add", kind, title, "-p", prio, "-t", strings.Join(tags, ","), "-b", body)
+	return strings.TrimSpace(string(b)), err
 }
 
 // CLIBudget is the Budget over `claude-budget plan --json`.
@@ -207,9 +232,112 @@ func (e *Engine) UsePath() {
 	}
 }
 
+// CLIWrapi is WrapiAgents over the `wrapi` CLI:
+//
+//	wrapi agent start --json --steps N --timeout T --patience P --driver D -C DIR - <BRIEF → {"id": …}
+//
+// The brief goes on stdin: with a `--` in its argv `wrapi agent` runs in the
+// foreground and takes the flags as task text.
+//
+//	wrapi agent ps --json · wrapi agent log RUN -n N · wrapi drivers --rank --json
+//
+// Never --net, --ro or --runner: the run stays in WrAPI's sandbox with only DIR writable.
+type CLIWrapi struct{ Cmd string }
+
+// Prepare implements WrapiAgents.
+func (w CLIWrapi) Prepare(ctx context.Context, ws Workspace) error {
+	if ws.Repo == "" {
+		if err := os.MkdirAll(filepath.Dir(ws.Dir), 0o755); err != nil {
+			return err
+		}
+		if err := os.Mkdir(ws.Dir, 0o755); err != nil { // fresh: never reuse a dir
+			return err
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(ws.Dir), 0o755); err != nil {
+			return err
+		}
+		if _, err := run(ctx, nil, "git", "-C", ws.Repo, "fetch", "-q", "origin", "main"); err != nil {
+			return err
+		}
+		if _, err := run(ctx, nil, "git", "-C", ws.Repo, "worktree", "add", "-q", ws.Dir, "-b", ws.Branch, "origin/main"); err != nil {
+			return err
+		}
+	}
+	for name, text := range ws.Files {
+		if err := os.WriteFile(filepath.Join(ws.Dir, filepath.Base(name)), []byte(text), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Start implements WrapiAgents.
+func (w CLIWrapi) Start(ctx context.Context, s WrapiStart) (string, error) {
+	b, err := runIn(ctx, strings.NewReader(s.Brief), nil, w.Cmd, "agent", "start", "--json", "--no-color", "--steps", strconv.Itoa(s.Steps),
+		"--timeout", s.Timeout, "--patience", s.Patience, "--driver", s.Driver, "-C", s.Dir, "-")
+	if err != nil {
+		return "", err
+	}
+	var r struct{ ID string }
+	if err := json.Unmarshal(b, &r); err != nil || r.ID == "" {
+		return "", fmt.Errorf("%s agent start --json: no run id in %q", w.Cmd, strings.TrimSpace(string(b)))
+	}
+	return r.ID, nil
+}
+
+// Runs implements WrapiAgents.
+func (w CLIWrapi) Runs(ctx context.Context) ([]WrapiRun, error) {
+	b, err := run(ctx, nil, w.Cmd, "agent", "ps", "--json", "--no-color")
+	if err != nil {
+		return nil, err
+	}
+	var out []WrapiRun
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, fmt.Errorf("%s agent ps --json: %w", w.Cmd, err)
+	}
+	return out, nil
+}
+
+// Log implements WrapiAgents.
+func (w CLIWrapi) Log(ctx context.Context, id string, n int) ([]string, error) {
+	b, err := run(ctx, nil, w.Cmd, "agent", "log", "--no-color", "-n", strconv.Itoa(n), id)
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimRight(string(b), "\n"), "\n"), nil
+}
+
+// Drivers implements WrapiAgents.
+func (w CLIWrapi) Drivers(ctx context.Context) ([]WrapiDriver, error) {
+	b, err := run(ctx, nil, w.Cmd, "drivers", "--rank", "--json", "--no-color")
+	if err != nil {
+		return nil, err
+	}
+	var out []WrapiDriver
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, fmt.Errorf("%s drivers --rank --json: %w", w.Cmd, err)
+	}
+	return out, nil
+}
+
+// Remove implements WrapiAgents.
+func (w CLIWrapi) Remove(ctx context.Context, ws Workspace) error {
+	if ws.Repo != "" {
+		_, err := run(ctx, nil, "git", "-C", ws.Repo, "worktree", "remove", "--force", ws.Dir)
+		return err
+	}
+	return os.RemoveAll(ws.Dir)
+}
+
 // New builds the engine with the built-in contracts.
 func New(cfg Config) *Engine {
+	var w WrapiAgents
+	if cfg.Wrapi.Enabled {
+		w = CLIWrapi{Cmd: cfg.Wrapi.Cmd}
+	}
 	return &Engine{
+		Wrapi:  w,
 		Cfg:    cfg,
 		St:     State{Dir: cfg.StateDir, Now: time.Now},
 		Tasks:  SzTasks{Cmd: cfg.Commands.Tasks, By: cfg.Assignee},
@@ -225,6 +353,9 @@ func (e *Engine) DryRun(w io.Writer) {
 	e.St.Dry = w
 	e.Tasks = dryTasks{e.Tasks, w}
 	e.Units = dryUnits{e.Units, w}
+	if e.Wrapi != nil {
+		e.Wrapi = dryWrapi{e.Wrapi, w}
+	}
 	e.Notify = dryNotify{w}
 }
 
@@ -235,6 +366,36 @@ type dryTasks struct {
 
 func (d dryTasks) Set(_ context.Context, id string, fields []string, msg string) error {
 	fmt.Fprintf(d.w, "task    %s %s (%s)\n", id, strings.Join(fields, " "), msg)
+	return nil
+}
+
+func (d dryTasks) Log(_ context.Context, id, msg string) error {
+	fmt.Fprintf(d.w, "log     %s %s\n", id, msg)
+	return nil
+}
+
+func (d dryTasks) Add(_ context.Context, kind, title, prio string, tags []string, _ string) (string, error) {
+	fmt.Fprintf(d.w, "add     %s %s %s [%s]\n", kind, prio, title, strings.Join(tags, ","))
+	return "T-DRY", nil
+}
+
+type dryWrapi struct {
+	WrapiAgents
+	w io.Writer
+}
+
+func (d dryWrapi) Prepare(_ context.Context, ws Workspace) error {
+	fmt.Fprintf(d.w, "prepare %s repo=%s branch=%s files=%d\n", ws.Dir, ws.Repo, ws.Branch, len(ws.Files))
+	return nil
+}
+
+func (d dryWrapi) Start(_ context.Context, s WrapiStart) (string, error) {
+	fmt.Fprintf(d.w, "wrapi   start driver=%s dir=%s brief=%d chars\n", s.Driver, s.Dir, len(s.Brief))
+	return "dry-run", nil
+}
+
+func (d dryWrapi) Remove(_ context.Context, ws Workspace) error {
+	fmt.Fprintf(d.w, "remove  %s\n", ws.Dir)
 	return nil
 }
 
