@@ -215,6 +215,21 @@ func (e *Engine) plan(ctx context.Context, fresh bool) (plan.Result, error) {
 	return p, err
 }
 
+// fit checks a run against the 5h window: base (used share plus what the other
+// workers are expected to add) and its own cost must stay within Land5. A run
+// that does not fit drops to NORMAL/medium, which the spawn stop alone limits;
+// a task escalated above medium is not downgraded but waits (ok = false).
+func (c Config) fit(base float64, mode, effort string, escalated bool) (string, string, bool) {
+	l := c.Limits
+	if effort == "low" || effort == "medium" || base+l.RunCost5.of(effort) <= l.Land5 {
+		return mode, effort, true
+	}
+	if escalated {
+		return mode, effort, false
+	}
+	return "NORMAL", "medium", true
+}
+
 // Tick is one scheduling pass. A tick that is already running makes this one
 // a no-op.
 func (e *Engine) Tick(ctx context.Context) error {
@@ -297,6 +312,10 @@ func (e *Engine) Tick(ctx context.Context) error {
 		return nil
 	}
 	e.St.Log("tick %s", line)
+	base, deferred := p.U5, false
+	for _, u := range running { // on average half of a running worker's cost is still to come
+		base += e.Cfg.Limits.RunCost5.of(e.St.Get("runs/"+idOf(u)+".eff")) / 2
+	}
 	for _, t := range e.Cfg.Rank(tasks, e.St.scores(), false) {
 		if slots <= 0 {
 			break
@@ -313,17 +332,29 @@ func (e *Engine) Tick(ctx context.Context) error {
 		if slices.Contains(t.Tags, TagVerify) && !slices.Contains(t.Tags, TagVerifyDiff) {
 			eff, m = "low", "ECO" // checking a WrAPI result that is not a diff: keep it cheap
 		}
-		if o := e.St.Get("runs/" + t.ID + ".effort"); o != "" {
+		o := e.St.Get("runs/" + t.ID + ".effort")
+		if o != "" {
 			eff = o // escalation wins
 		}
+		m2, eff2, ok := e.Cfg.fit(base, m, eff, o != "")
+		if !ok {
+			e.St.Log("defer %s: a %s run does not fit in this 5h window (u5=%s)", t.ID, eff, num(p.U5))
+			deferred = true
+			continue
+		}
+		if eff2 != eff {
+			e.St.Log("%s: %s → %s, a %s run would pass %s of the 5h window", t.ID, eff, eff2, eff, num(e.Cfg.Limits.Land5))
+		}
+		m, eff = m2, eff2
 		_ = e.Tasks.Set(ctx, t.ID, []string{"status=doing", "assignee=" + e.Cfg.Assignee},
 			fmt.Sprintf("autopilot claim (%s/%s)", m, eff))
 		e.spawn(ctx, t.ID, "worker", PromptData{Mode: m, Model: e.Cfg.modelFor(m, eff), Effort: eff})
+		base += e.Cfg.Limits.RunCost5.of(eff)
 		slots--
 	}
-	// Free slots left = nothing spawnable → let the curator fill the queue.
+	// Free slots left = nothing spawnable → let the curator fill the queue (not when tasks only wait for the reset).
 	every := time.Duration(e.Cfg.Limits.CuratorEveryS) * time.Second
-	if slots > 0 && !e.alive(ctx, RoleCurator) && now.Sub(e.St.ModTime("curator.last")) > every {
+	if slots > 0 && !deferred && !e.alive(ctx, RoleCurator) && now.Sub(e.St.ModTime("curator.last")) > every {
 		_ = e.St.Touch("curator.last")
 		e.spawnRole(ctx, RoleCurator)
 	}

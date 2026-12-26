@@ -21,7 +21,8 @@ import (
 //
 // |target − proj| ≤ Band5 holds; under → one level up, over → one level down (two when the
 // projection crosses Hold5 with over an hour left). Running workers are never stopped: the hold and
-// kill limits stay the guard. A new 5h window restarts at level 1; more than two direction reversals
+// kill limits stay the guard. A new 5h window (its reset time moved; a drop in usage alone is not one)
+// and a first run without state restart at level 1; more than two direction reversals
 // in one window freeze the level until the next window.
 
 // Level is one step of the ladder.
@@ -95,9 +96,18 @@ func (c Config) regulateStep(st RegState, s RegSample, running int, ratio float6
 	st.Level = max(0, min(st.Level, len(Ladder)-1))
 	d := RegDecision{From: st.Level, To: st.Level}
 	win := window(s)
-	if st.Last.At == 0 || abs64(win-st.Window) > 1800 || s.U5+0.02 < st.Last.U5 {
+	first := st.Last.At == 0
+	if first || abs64(win-st.Window) > 1800 {
 		d.To, d.Why = 1, "new 5h window → default level"
+		if first {
+			d.Why = "first sample → default level"
+		}
 		return RegState{Level: 1, Window: win, Last: s}, d
+	}
+	if s.U5+0.02 < st.Last.U5 { // no rate to measure: start again from the corrected reading
+		d.Why = "usage dropped inside the same 5h window (sensor correction) → keep the level"
+		st.Last = s
+		return st, d
 	}
 	dt := float64(s.At-st.Last.At) / 3600
 	if dt < 0.2 {

@@ -3,7 +3,9 @@ package autopilot
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Szmelc-INC/Agentic-101/internal/budget/plan"
 )
@@ -31,6 +33,7 @@ func TestRegulateStep(t *testing.T) {
 		{"frozen after reversals", RegState{Level: 1, Window: base.Window, Last: prev, Reversals: 3}, at(0.32, 20, 170), 1, 1},
 		{"too soon holds", base, RegSample{At: prev.At + 300, U5: 0.31, U7: 0.5, H7: 20, M5: 195}, 1, 1},
 		{"5h reset → default level", RegState{Level: 4, Window: base.Window, Last: prev}, at(0.05, 20, 290), 3, 1},
+		{"usage drop, same reset → keeps level", RegState{Level: 3, Window: base.Window, Last: prev}, at(0.20, 20, 170), 2, 3},
 		{"top of the ladder holds", RegState{Level: len(Ladder) - 1, Window: base.Window, Last: prev}, at(0.32, 20, 170), 4, len(Ladder) - 1},
 	}
 	for _, tc := range cases {
@@ -91,5 +94,70 @@ func TestReviewSpawnsOncePerDay(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("review spawned %d times, want 1 (jobs %v)", n, u.jobs)
+	}
+}
+
+// logSample is a budget reading at a local time of 2026-12-26 with the reset that applied then.
+func logSample(t *testing.T, at, reset string, u5, u7 float64) RegSample {
+	t.Helper()
+	p := func(s string) time.Time {
+		v, err := time.Parse(time.DateTime, "2026-12-26 "+s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	a, r := p(at), p(reset)
+	return RegSample{At: a.Unix(), U5: u5, U7: u7, H7: 15, M5: int(r.Sub(a).Minutes())}
+}
+
+// The regulate lines of autopilot.log, 2026-12-26 (T-0255): window 11:50-16:50, then 16:50-21:50.
+func TestRegulateReplaysLog(t *testing.T) {
+	c := DefaultConfig()
+	var st RegState
+	for _, l := range []struct {
+		at, reset string
+		u5        float64
+		running   int
+		why       string
+	}{
+		{"12:57:02", "16:50:00", 0.92, 1, "first sample"}, // logged as "new 5h window"
+		{"12:57:05", "16:50:00", 0.92, 1, "too soon"},
+		{"13:28:05", "16:50:00", 0.95, 0, "past the spawn stop"},
+		{"16:02:03", "16:50:00", 0.98, 0, "past the spawn stop"},
+		{"16:33:06", "16:50:00", 0.98, 0, "past the spawn stop"},
+		{"17:04:02", "21:50:00", 0.25, 1, "new 5h window"},
+	} {
+		var d RegDecision
+		st, d = c.regulateStep(st, logSample(t, l.at, l.reset, l.u5, 0.67), l.running, 0.1)
+		if d.To != 1 || !strings.HasPrefix(d.Why, l.why) {
+			t.Errorf("%s: %s, want L1 %q", l.at, d, l.why)
+		}
+	}
+}
+
+func TestFit(t *testing.T) {
+	c := DefaultConfig()
+	for _, tc := range []struct {
+		base      float64
+		effort    string
+		escalated bool
+		want      string // "" = wait
+	}{
+		{0.50, "high", false, "high"},
+		{0.84, "high", false, "high"},
+		{0.87, "high", false, "medium"}, // T-0204, 12:50:34
+		{0.87, "high", true, ""},
+		{0.84, "xhigh", true, ""},
+		{0.94, "medium", true, "medium"},
+		{0.94, "low", false, "low"},
+	} {
+		_, eff, ok := c.fit(tc.base, "HIGH", tc.effort, tc.escalated)
+		if !ok {
+			eff = ""
+		}
+		if eff != tc.want {
+			t.Errorf("fit(%v %s escalated=%v) = %q, want %q", tc.base, tc.effort, tc.escalated, eff, tc.want)
+		}
 	}
 }

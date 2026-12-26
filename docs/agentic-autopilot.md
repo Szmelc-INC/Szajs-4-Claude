@@ -61,16 +61,22 @@ It is not a sandbox: what a worker may do is decided by the permission settings 
    deps done, minus the WrAPI lane's tasks. Order: resumed → top tags → score `U·V·I / (C·R)` → priority. `U` is 1 + the open tasks depending on it
    (max 5); value, interface stability, cost and rework risk (1–5) come from the ranker, else from the priority.
 6. Free slots = min(plan, `max`) − running. Each gets the next task. A task that ran 4 times without finishing is
-   blocked for a human. With an empty queue a `curator` worker looks for new work, every 10 min at most.
-7. **Trickle**: past the spawn stop, once every regular worker is gone, one worker at a time does one small item until
-   99.5%. `autopilot trickle off` skips this until the next reset.
+   blocked for a human. **Projected cost**: used share + half of `limits.run_cost5` per running worker + the full
+   `run_cost5` of the new run (by effort: low 2%, medium 7%, high 10%, xhigh 15%; rough, tune them) must stay within
+   `land5` (95%), else a high run drops to `NORMAL`/medium and a task escalated to high or xhigh waits for the next
+   window. Low and medium runs are limited by the spawn stop alone. With an empty queue a `curator` worker looks for new work, every 10 min at most.
+7. **Trickle**: past the spawn stop, once every regular worker is gone, one worker at a time does one small item.
+   This goes past the spawn stop on purpose; its own caps are: 88–95% (`spawn5`–`eco5`) `NORMAL`, medium effort,
+   `models.normal` (in mode `ECO`: as below); 95–99.5% (`eco5`–`trickle_hold5`) `ECO`, low effort, `models.eco`.
+   Usage from other sessions counts in the same window and can pass these limits with no worker running. `autopilot trickle off` skips this until the next reset.
 8. **Pace regulator** (every `limits.regulate_every_s`, 30 min; 0 = off): measures the 5h burn rate since its last
    sample, projects u5 at the 5h reset (`proj = u5 + rate·t5`) and compares it with the landing target
    `min(land5, u5 + (1 − u7) / ratio / t7 · min(t5, t7))`: as much of the 5h window as the rest of the 7d window needs,
    at most `land5` (95%). Outside `band5` (±5 pp) it moves one step on the ladder `0×NORMAL → 1×NORMAL → 1×HIGH →
    2×HIGH → 3×HIGH → 4×HIGH` (writes `max` and `mode`), two steps down when the projection crosses the 5h hold with
    over an hour left. It never stops a running worker, does not climb while fewer workers run than allowed (starved
-   queue or budget), restarts at `1×NORMAL` in every new 5h window and freezes after two direction reversals in one
+   queue or budget), restarts at `1×NORMAL` on its first run and in every new 5h window (recognised by its
+   reset time, not by a drop in usage) and freezes after two direction reversals in one
    window. A budget reading that is not live keeps the level. A manual `max`/`mode` lasts until its next run.
 9. **Daily review** (every `limits.review_every_s`, 24 h; 0 = off): one `review` worker, in its own slot, audits the
    last day (tasks, autopilot log, PRs, session logs), re-checks claimed outcomes, reopens or fixes what is missing,
